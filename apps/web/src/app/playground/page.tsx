@@ -2,7 +2,9 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
-import { ArrowLeft, Wifi, WifiOff, Laptop, Save, Database, ArrowRightLeft } from "lucide-react";
+import { ArrowLeft, Laptop, Save, Database, ArrowRightLeft } from "lucide-react";
+import { useOfflineMode } from "@/hooks/useOfflineMode";
+import OfflineModeToggle from "@/components/OfflineModeToggle";
 
 type Note = {
   id: string;
@@ -11,7 +13,9 @@ type Note = {
 };
 
 export default function PlaygroundPage() {
-  const [isOnline, setIsOnline] = useState(true);
+  const { offlineMode } = useOfflineMode();
+  // Derive `isOnline` from the persisted offlineMode so state survives refresh
+  const isOnline = !offlineMode;
 
   // Simulated local state for Client A and Client B
   const [clientA, setClientA] = useState<Note[]>(() => [
@@ -64,6 +68,7 @@ export default function PlaygroundPage() {
     }
   };
 
+
   return (
     <div className="min-h-screen bg-gray-50 flex flex-col font-sans">
       {/* HEADER */}
@@ -91,17 +96,7 @@ export default function PlaygroundPage() {
             <ArrowRightLeft className="w-3.5 h-3.5" />
             CRDT Sync Operations: {syncCount}
           </div>
-          <button
-            onClick={() => setIsOnline(!isOnline)}
-            className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all shadow-sm border ${
-              isOnline
-                ? "bg-green-50 text-green-700 border-green-200 hover:bg-green-100"
-                : "bg-red-50 text-red-700 border-red-200 hover:bg-red-100"
-            }`}
-          >
-            {isOnline ? <Wifi className="w-4 h-4" /> : <WifiOff className="w-4 h-4" />}
-            {isOnline ? "Network: Online (P2P)" : "Network: Offline"}
-          </button>
+          <OfflineModeToggle showDescription={false} className="!p-2 !gap-2" />
         </div>
       </header>
 
@@ -227,24 +222,33 @@ export default function PlaygroundPage() {
       </main>
 
       {/* INFO FOOTER */}
-      <div className="max-w-3xl mx-auto text-center pb-12 px-6">
-        <h3 className="font-semibold text-gray-900 mb-2">How to test the Playground:</h3>
-        <ul className="text-sm text-gray-500 flex flex-col gap-2">
-          <li>
-            1. Type a message in Browser A and click Save. See it instantly sync to Browser B.
-          </li>
-          <li>
-            2. Click the <strong className="text-red-600">Network: Online</strong> button to
-            simulate going offline.
-          </li>
-          <li>
-            3. Create different notes in Browser A and Browser B. Notice they don&apos;t sync.
-          </li>
-          <li>
-            4. Click <strong className="text-green-600">Network: Offline</strong> to reconnect.
-            Watch the CRDT engine automatically merge the states perfectly!
-          </li>
-        </ul>
+      <div className="max-w-3xl mx-auto text-center pb-12 px-6 space-y-6">
+        {/* Full toggle with description */}
+        <OfflineModeToggle className="text-left" />
+
+        <div>
+          <h3 className="font-semibold text-gray-900 mb-2">How to test the Playground:</h3>
+          <ul className="text-sm text-gray-500 flex flex-col gap-2">
+            <li>
+              1. Type a message in Browser A and click Save. See it instantly sync to Browser B.
+            </li>
+            <li>
+              2. Use the <strong className="text-amber-600">Offline Mode toggle</strong> in the
+              header (or above) to pause sync.
+            </li>
+            <li>
+              3. Create different notes in Browser A and Browser B. Notice they don&apos;t sync.
+            </li>
+            <li>
+              4. Toggle offline mode <strong className="text-green-600">off</strong> to reconnect.
+              Watch the CRDT engine automatically merge the states perfectly!
+            </li>
+            <li>
+              5. <strong>Refresh the page</strong> — your offline preference is saved to
+              localStorage and restored automatically.
+            </li>
+          </ul>
+        </div>
       </div>
     </div>
   );

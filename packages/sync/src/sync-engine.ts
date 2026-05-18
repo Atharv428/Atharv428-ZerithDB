@@ -4,6 +4,7 @@ import type { ZerithDBConfig, SyncState } from "zerithdb-core";
 import { EventEmitter } from "zerithdb-core";
 import type { DbClient } from "zerithdb-db";
 import type { NetworkManager } from "zerithdb-network";
+import { type OfflineModeManager } from "./offline-mode.js";
 
 type SyncEvents = {
   "state:change": SyncState;
@@ -21,14 +22,33 @@ export class SyncEngine extends EventEmitter<SyncEvents> {
   private readonly persistences = new Map<string, IndexeddbPersistence>();
   private _enabled = false;
   private _state: SyncState = { synced: false, pendingUpdates: 0, connectedPeers: 0 };
+  private readonly _offlineModeManager: OfflineModeManager | null;
+  private _offlineModeUnsubscribe: (() => void) | null = null;
 
   constructor(
     private readonly config: ZerithDBConfig,
     private readonly db: DbClient,
-    private readonly network: NetworkManager
+    private readonly network: NetworkManager,
+    offlineModeManager?: OfflineModeManager
   ) {
     super();
     this.onPeerUpdate = this.onPeerUpdate.bind(this);
+    this._offlineModeManager = offlineModeManager ?? null;
+
+    // React to offline mode changes emitted externally
+    if (this._offlineModeManager) {
+      this._offlineModeUnsubscribe = this._offlineModeManager.onChange((isOffline) => {
+        if (isOffline) {
+          // Pause network listener — local writes still go to IndexedDB
+          this.network.off("message", this.onPeerUpdate);
+          this.updateState({ synced: false });
+        } else if (this._enabled) {
+          // Resume listening once connectivity is restored
+          this.network.on("message", this.onPeerUpdate);
+          this.updateState({ synced: true });
+        }
+      });
+    }
   }
 
   /**
@@ -38,8 +58,13 @@ export class SyncEngine extends EventEmitter<SyncEvents> {
   enable(): void {
     if (this._enabled) return;
     this._enabled = true;
-    this.network.on("message", this.onPeerUpdate);
-    this.updateState({ synced: true });
+    // Only start listening if offline mode is not active
+    if (!this._offlineModeManager?.offlineMode) {
+      this.network.on("message", this.onPeerUpdate);
+      this.updateState({ synced: true });
+    } else {
+      this.updateState({ synced: false });
+    }
   }
 
   /** Disable sync without disconnecting from peers */
@@ -77,6 +102,8 @@ export class SyncEngine extends EventEmitter<SyncEvents> {
     doc.on("update", (update: Uint8Array, origin: unknown) => {
       if (origin === "remote") return; // Don't echo back remote updates
       if (!this._enabled) return;
+      // Pause broadcasting when offline mode is active
+      if (this._offlineModeManager?.offlineMode) return;
 
       this.emit("update:local", { collectionName, update });
       this.network.broadcast({
@@ -101,6 +128,7 @@ export class SyncEngine extends EventEmitter<SyncEvents> {
 
   async dispose(): Promise<void> {
     this.disable();
+    this._offlineModeUnsubscribe?.();
     for (const [, persistence] of this.persistences) {
       await persistence.destroy();
     }
