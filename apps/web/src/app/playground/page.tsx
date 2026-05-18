@@ -18,17 +18,21 @@ export default function PlaygroundPage() {
   const isOnline = !offlineMode;
 
   // Simulated local state for Client A and Client B
-  const [clientA, setClientA] = useState<Note[]>(() => [
-    { id: "1", text: "Hello from Client A!", timestamp: Date.now() },
-  ]);
-  const [clientB, setClientB] = useState<Note[]>(() => [
-    { id: "1", text: "Hello from Client A!", timestamp: Date.now() },
-  ]);
+  // Initialize empty to avoid SSR/client Date.now() hydration mismatch
+  const [clientA, setClientA] = useState<Note[]>([]);
+  const [clientB, setClientB] = useState<Note[]>([]);
 
   const [inputA, setInputA] = useState("");
   const [inputB, setInputB] = useState("");
 
   const [syncCount, setSyncCount] = useState(0);
+
+  // Populate initial notes on client only (avoids SSR hydration mismatch with Date.now())
+  useEffect(() => {
+    const initialNote: Note = { id: "1", text: "Hello from Client A!", timestamp: Date.now() };
+    setClientA([initialNote]);
+    setClientB([{ ...initialNote }]);
+  }, []);
 
   // Sync logic simulation
   useEffect(() => {
